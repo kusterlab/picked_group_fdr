@@ -7,72 +7,30 @@ on:
 
 jobs:
   build:
-    name: Poetry build for ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.10']
-        poetry-version: [1.8.3]
-        os: [ubuntu-latest]
+    uses: matthewthe/release-workflows/.github/workflows/poetry_build.yml@v1
+    with:
+      python-version: '3.10'
+    permissions:
+      contents: write  # upload the wheel to the GitHub release
 
-    steps:
-    - uses: actions/checkout@v3
-    - run : |
-        rm -f dist/*.whl
-    - uses: actions/setup-python@v3
-      with:
-        python-version: ${{ matrix.python-version }}
-    - name: Run image
-      uses: abatilo/actions-poetry@v2.0.0
-      with:
-        poetry-version: ${{ matrix.poetry-version }}
-    - name: Build package
-      run: poetry build
-    - name: Upload binaries to release
-      uses: svenstaro/upload-release-action@v2
-      with:
-        repo_token: ${{ secrets.GITHUB_TOKEN }}
-        file: dist/*.whl
-        tag: ${{ github.ref }}
-        overwrite: false
-        file_glob: true
-    - name: Upload artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: ${{ matrix.os }}-py${{ matrix.python-version }}
-        path: |
-          dist/*.whl
-          dist/*.tar.gz
-
-
+  # Stays in this repo: trusted publishing does not work from inside a reusable workflow.
   publish:
-    name: Upload wheels to PyPI
+    name: Upload to PyPI
     runs-on: ubuntu-latest
     needs: build
-
+    permissions:
+      id-token: write  # required for trusted publishing
     steps:
-    - name: Download artifacts
-      uses: actions/download-artifact@v4
-    - run : |
-        ls -R
-        mv -v */*.whl .
-        mv -v */*.tar.gz .
-        rmdir ubuntu-*
-    - name: Publish to TestPyPI
-      uses: pypa/gh-action-pypi-publish@v1.5.0
-      with:
-        user: __token__
-        password: ${{ secrets.TEST_PYPI_API_TOKEN }}
-        repository_url: https://test.pypi.org/legacy/
-        verbose: true
-        print_hash: true
-        packages_dir: "."
-    - name: Publish to PyPI
-      uses: pypa/gh-action-pypi-publish@v1.5.0
-      with:
-        user: __token__
-        password: ${{ secrets.PYPI_API_TOKEN }}
-        verbose: true
-        print_hash: true
-        packages_dir: "."
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          print-hash: true
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          print-hash: true
