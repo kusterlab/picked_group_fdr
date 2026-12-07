@@ -1,0 +1,65 @@
+name: GUI
+
+# Builds the GUI (matthewthe/tauri-cli-gui, configured by gui/gui.json) around
+# a PyInstaller build of the pipeline (gui/picked_group_fdr.spec), as a Windows
+# NSIS installer. On a release tag (created by auto_release.yml) it is attached
+# to the release; pull requests only build it as an artifact.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'rel-*'
+  pull_request:
+    paths:
+      - gui/**
+      - picked_group_fdr/pipeline/pipeline.py
+      - .github/workflows/gui.yml
+
+jobs:
+  build:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash -el {0}
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v6
+
+    - uses: conda-incubator/setup-miniconda@v3
+      with:
+        python-version: "3.10"
+        channels: conda-forge,defaults
+        channel-priority: true
+        activate-environment: picked_group_fdr_gui
+
+    - name: pipeline
+      run: |
+        conda install -c conda-forge nomkl
+        conda install -c conda-forge libxml2=2.11.6 numpy=1.26.4 scipy pandas networkx pyinstaller bottleneck toml threadpoolctl job-pool pyarrow
+        conda install -c bioconda mokapot triqler
+        pip install --no-deps .
+        pyinstaller --noconfirm gui/picked_group_fdr.spec
+        echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)" >> "$GITHUB_ENV"
+
+    - uses: matthewthe/tauri-cli-gui@v1
+      id: gui
+      with:
+        config_dir: gui
+        backend_dir: dist/picked_group_fdr
+        version: ${{ env.VERSION }}
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: gui-windows
+        path: ${{ steps.gui.outputs.bundles_dir }}
+
+    - name: attach to the release
+      if: startsWith(github.ref, 'refs/tags/rel-')
+      uses: svenstaro/upload-release-action@v2
+      with:
+        repo_token: ${{ secrets.GITHUB_TOKEN }}
+        file: ${{ steps.gui.outputs.bundles_dir }}/*.exe
+        file_glob: true
+        tag: ${{ github.ref }}
+        overwrite: true

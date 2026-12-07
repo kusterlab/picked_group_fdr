@@ -1,3 +1,7 @@
+Unreleased
+- Replace the PyQt GUI by a Tauri GUI (gui/gui.json, built with matthewthe/tauri-cli-gui), released as a Windows installer instead of a zip. The GUI runs the pipeline through its new command line interface, python -m picked_group_fdr.pipeline.pipeline, which now fails with a nonzero exit code instead of only logging errors
+- Apply the mokapot numpy.float_ patch in the GUI pipeline too
+
 v0.9.2
 - Remove upper version limit of all dependencies
 
