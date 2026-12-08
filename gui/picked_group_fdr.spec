@@ -22,7 +22,8 @@ a = Analysis(
         (os.path.join(root, "matplotlib_mock"), "matplotlib_mock"),
         (os.path.join(root, "picked_group_fdr", "methods"), "picked_group_fdr/methods"),
     ]
-    + copy_metadata("picked_group_fdr"),  # for the version in the log
+    + copy_metadata("picked_group_fdr")  # for the version in the log
+    + copy_metadata("mokapot"),  # mokapot sets __version__ from it
     hiddenimports=[
         "sklearn.utils._cython_blas",
         "sklearn.utils._typedefs",
