@@ -1,7 +1,11 @@
 import pytest
 import numpy as np
 
+from picked_group_fdr.results import ProteinGroupResult, ProteinGroupResults
+
+from picked_group_fdr.columns import lfq
 from picked_group_fdr.columns.lfq import (
+    LFQIntensityColumns,
     _get_lfq_intensities,
     _get_max_ratio,
     _get_peptide_intensities,
@@ -282,3 +286,75 @@ class TestCalculateRatios:
 @pytest.fixture
 def peptideIntensities():
     return {("APEPTIDE", 2): [25.0, 10.0, 5.0]}
+
+
+@pytest.fixture
+def lfqProteinGroupResults(
+    peptideIntensityListThreeFiles,
+    peptideIntensityListMultiplePeptides,
+    peptideIntensityListMultipleCharges,
+    peptideIntensityListDuplicatePeptides,
+):
+    protein_group_results = ProteinGroupResults(
+        [
+            ProteinGroupResult(qValue=0.0, precursorQuants=precursor_list)
+            for precursor_list in [
+                peptideIntensityListThreeFiles,
+                peptideIntensityListMultiplePeptides,
+                peptideIntensityListMultipleCharges,
+                peptideIntensityListDuplicatePeptides,
+            ]
+        ]
+    )
+    protein_group_results.experiments = ["file1", "file2", "file3"]
+    return protein_group_results
+
+
+class TestLFQIntensityColumns:
+    @pytest.mark.parametrize(
+        "num_threads,start_method",
+        [(1, "fork"), (2, "fork"), (2, "spawn")],
+    )
+    def test_append_columns(
+        self,
+        lfqProteinGroupResults,
+        experimentToIdxMap,
+        num_threads,
+        start_method,
+        monkeypatch,
+    ):
+        # with another start method than fork, the precursors are sent to the
+        # workers; the pool itself still forks to keep the test fast
+        monkeypatch.setattr(
+            lfq.multiprocessing, "get_start_method", lambda: start_method
+        )
+        expected = [
+            _get_lfq_intensities(pgr.precursorQuants, experimentToIdxMap, 1.0, 1)
+            for pgr in lfqProteinGroupResults
+        ]
+
+        LFQIntensityColumns(
+            min_peptide_ratios_lfq=1,
+            stabilize_large_ratios_lfq=False,
+            num_threads=num_threads,
+        ).append_columns(lfqProteinGroupResults, post_err_prob_cutoff=1.0)
+
+        np.testing.assert_almost_equal(
+            [pgr.extraColumns for pgr in lfqProteinGroupResults], expected
+        )
+        np.testing.assert_almost_equal(
+            lfqProteinGroupResults[0].extraColumns, [25.0, 10.0, 5.0]
+        )
+        assert lfq._shared_lfq_inputs is None
+
+    def test_get_lfq_intensities_shared(
+        self, lfqProteinGroupResults, experimentToIdxMap, monkeypatch
+    ):
+        # runs in the forked workers, which coverage does not measure
+        lfq_args = [experimentToIdxMap, 1.0, 1]
+        monkeypatch.setattr(
+            lfq, "_shared_lfq_inputs", (lfqProteinGroupResults, lfq_args)
+        )
+        np.testing.assert_almost_equal(
+            lfq._get_lfq_intensities_shared(0), [25.0, 10.0, 5.0]
+        )
