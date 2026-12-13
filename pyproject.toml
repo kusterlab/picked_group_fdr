@@ -27,7 +27,7 @@ cython = ">=0.29.21"
 mokapot = ">=0.3"
 Bottleneck = ">=1.3.5"
 toml = ">=0.10.2"
-job-pool = ">=0.3.2"
+job-pool = ">=0.4.0"
 pyarrow = ">=19.0.1"
 
 [tool.poetry.dev-dependencies]
