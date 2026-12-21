@@ -45,6 +45,7 @@ class FragPipeCombinedProteinWriter(ProteinGroupsWriter):
         protein_groups: ProteinGroups,
         protein_annotations: Dict[str, pa.ProteinAnnotation],
         skip_lfq: bool = False,
+        # deliberately 1 instead of columns.lfq.LFQ_MIN_PEPTIDE_RATIOS_DEFAULT
         min_peptide_ratios_lfq: int = 1,
         stabilize_large_ratios_lfq: bool = True,
         fast_lfq: bool = False,

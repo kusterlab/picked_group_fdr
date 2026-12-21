@@ -25,6 +25,8 @@ from .. import precursor_quant
 
 logger = logging.getLogger(__name__)
 
+LFQ_MIN_PEPTIDE_RATIOS_DEFAULT = 2
+
 
 class LFQIntensityColumns(ProteinGroupColumns):
     min_peptide_ratios_lfq: int
@@ -193,7 +195,7 @@ def _get_lfq_intensities(
     precursor_list: list[precursor_quant.PrecursorQuant],
     experiment_to_idx_map: dict[str, int],
     post_err_prob_cutoff: float,
-    min_peptide_ratios_lfq: int = 2,
+    min_peptide_ratios_lfq: int = LFQ_MIN_PEPTIDE_RATIOS_DEFAULT,
     stabilize_large_ratios_lfq: bool = False,
     fast_lfq_graph: nx.Graph | None = None,
     fast_lfq_min_samples: int = 10,

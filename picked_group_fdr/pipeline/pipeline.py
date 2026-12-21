@@ -16,6 +16,7 @@ from ..digestion_params import (
 )
 
 from .. import picked_group_fdr
+from ..columns.lfq import LFQ_MIN_PEPTIDE_RATIOS_DEFAULT
 from . import andromeda2pin, merge_pout, filter_fdr_maxquant
 from . import run_mokapot as _  # noqa: F401, patches np.float_ for mokapot<0.11 with numpy 2
 from . import update_evidence_from_pout as update_evidence
@@ -374,7 +375,7 @@ def parse_args(argv):
     )
     apars.add_argument(
         "--lfq_min_peptide_ratios",
-        default=2,
+        default=LFQ_MIN_PEPTIDE_RATIOS_DEFAULT,
         metavar="M",
         type=int,
         help="""Minimum number of common peptides between two samples to qualify
