@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "app": {
+    "name": "PickedGroupFDR",
+    "package_name": "picked-group-fdr-gui",
+    "identifier": "com.kusterlab.picked-group-fdr",
+    "executable": "picked_group_fdr",
+    "description": "Protein group-level FDR estimation and quantification",
+    "homepage": "https://github.com/kusterlab/picked_group_fdr",
+    "publisher": "Kuster lab",
+    "license": "Apache-2.0",
+    "params_file_name": "picked_group_fdr_params.txt",
+    "log_file_name": "picked_group_fdr.log",
+    "extra_placeholder": "e.g. --suppress_missing_peptide_warning",
+    "footer_html": "Please cite: \"Reanalysis of ProteomicsDB Using an Accurate, Sensitive, and Scalable False Discovery Rate Estimation Approach for Protein Groups\", <a href=\"https://doi.org/10.1016/j.mcpro.2022.100437\">doi:10.1016/j.mcpro.2022.100437</a>",
+    "help_html": [
+      "<p>On <em>MaxQuant/Prosit input</em>:</p>",
+      "<ol>",
+      "<li>Add the MaxQuant evidence.txt files with <em>Add files…</em>. If necessary, update the digestion parameters of each in the table.</li>",
+      "<li>Add the fasta file(s).</li>",
+      "<li>If using rescoring results, e.g. from <a href=\"https://github.com/wilhelm-lab/oktoberfest\">Oktoberfest</a>, add the rescored PSM files (targets and decoys) under <em>Rescoring results</em>. Without them, the evidence files are rescored with mokapot.</li>",
+      "<li>Keep <em>Do quantification</em> checked and set <em>LFQ min. peptide ratios</em> to 1 or 2: the minimum number of peptides for a protein to be quantified.</li>",
+      "</ol>",
+      "<p>On <em>Percolator/MSFragger input</em>, add the Percolator output files, targets and decoys.</p>",
+      "<p>Then keep the protein group-level FDR cutoff at 0.01 (1%), choose an output folder and press <em>Run PickedGroupFDR</em>. The filtered protein groups are written to proteinGroups.fdr1.txt in the output folder, all protein groups to proteinGroups.txt.</p>",
+      "<p>Hover over ⓘ for what an option does. <em>Save parameters…</em> writes the command line to a file that <em>Open parameters…</em> reads back.</p>",
+      "<p>Please report problems on <a href=\"https://github.com/kusterlab/picked_group_fdr/issues\">GitHub</a>.</p>"
+    ]
+  },
+  "tabs": [
+    { "id": "maxquant", "label": "MaxQuant/Prosit input" },
+    { "id": "percolator", "label": "Percolator/MSFragger input" }
+  ],
+  "options": [
+    { "flag": "--mq_evidence", "type": "file-list", "section": "main", "tab": "maxquant", "required": true, "pass": "values",
+      "label": "Evidence files", "extensions": ["txt"],
+      "help": "MaxQuant evidence.txt file(s), each with the digestion parameters of its search.",
+      "columns": [
+        { "flag": "--min-length", "type": "number", "label": "Min. length", "default": 7, "min": 1, "max": 20, "step": 1 },
+        { "flag": "--max-length", "type": "number", "label": "Max. length", "default": 60, "min": 1, "max": 100, "step": 1 },
+        { "flag": "--cleavages", "type": "number", "label": "Missed cleavages", "default": 2, "min": 1, "max": 10, "step": 1 },
+        { "flag": "--enzyme", "type": "select", "label": "Enzyme", "default": "trypsin",
+          "choices": ["trypsin", "trypsinp", "no_enzyme", "chymotrypsin", "chymotrypsin+", "proteinasek", "elastase", "clostripain", "cyanogen-bromide", "iodosobenzoate", "proline-endopeptidase", "staph-protease", "asp-n", "lys-c", "lys-cp", "lys-n", "arg-c", "glu-c", "pepsin-a", "elastase-trypsin-chymotrypsin", "lysarginase", "v8-de"] },
+        { "flag": "--digestion", "type": "select", "label": "Digestion", "default": "full", "choices": ["full", "semi", "none"] },
+        { "flag": "--special-aas", "type": "text", "label": "Special AAs", "default": "KR" }
+      ] },
+    { "flag": "--fasta", "type": "file-list", "section": "main", "tab": "maxquant", "required": true, "pass": "values",
+      "label": "Fasta files", "extensions": ["fasta", "fa"],
+      "help": "Fasta file(s) to map peptides to proteins, without decoy sequences (see Advanced)." },
+    { "flag": "--rescoring_pout", "type": "file-list", "section": "main", "tab": "maxquant", "pass": "values",
+      "label": "Rescoring results (optional)", "extensions": ["txt", "tab", "tsv"],
+      "help": "Rescored PSMs of the evidence files, e.g. from Oktoberfest/Prosit, in Percolator output format; add both the target and the decoy results. Without them, the evidence files are rescored with mokapot." },
+    { "flag": "--do_quant", "type": "checkbox", "section": "main", "tab": "maxquant", "default": true,
+      "label": "Do quantification", "help": "Calculate summed intensity, iBAQ and LFQ intensities of the protein groups." },
+    { "flag": "--lfq_min_peptide_ratios", "type": "number", "section": "main", "tab": "maxquant", "min": 1, "max": 5, "step": 1, "default": 2,
+      "enabled_if": { "flag": "--do_quant", "value": true },
+      "label": "LFQ min. peptide ratios", "help": "Minimum number of peptides for a protein to be quantified: the number of common peptides two samples need for a peptide ratio in LFQ." },
+    { "flag": "--perc_evidence", "type": "file-list", "section": "main", "tab": "percolator", "required": true, "pass": "values",
+      "label": "Percolator output files", "extensions": ["txt", "tab", "tsv", "pout"],
+      "help": "Percolator output file(s) with PSMs or peptides; add both the target and the decoy results." },
+    { "flag": "--fdr_cutoff", "type": "number", "section": "main", "min": 0, "max": 1, "step": 0.01, "default": 0.01,
+      "label": "Protein group-level FDR cutoff", "help": "FDR cutoff of the filtered protein groups file proteinGroups.fdr<x>.txt; 0.01 is a 1% protein group-level FDR." },
+    { "flag": "--output_folder", "type": "folder", "section": "main", "required": true,
+      "label": "Output folder", "help": "Folder for proteinGroups.txt, the filtered proteinGroups.fdr<x>.txt and intermediate files; it is created if missing." },
+    { "flag": "--fasta_contains_decoys", "type": "checkbox", "section": "advanced", "tab": "maxquant",
+      "label": "Fasta files contain decoys", "help": "Set if the fasta files already contain decoy protein sequences." },
+    { "flag": "--suppress_missing_peptide_warning", "type": "checkbox", "section": "advanced",
+      "label": "Suppress missing peptide warning", "help": "Do not warn about peptides that are not found in the fasta files." }
+  ]
+}

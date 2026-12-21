@@ -3,6 +3,7 @@ from __future__ import annotations
 import collections
 import itertools
 import logging
+import multiprocessing
 
 import networkx as nx
 import numpy as np
@@ -23,6 +24,8 @@ from .. import precursor_quant
 
 
 logger = logging.getLogger(__name__)
+
+LFQ_MIN_PEPTIDE_RATIOS_DEFAULT = 2
 
 
 class LFQIntensityColumns(ProteinGroupColumns):
@@ -97,37 +100,28 @@ class LFQIntensityColumns(ProteinGroupColumns):
             )
             # fastlfq.export_to_vis_js(fast_lfq_graph)
 
-        if self.num_threads > 1:
-            processingPool = JobPool(
-                processes=self.num_threads,
-                maxtasksperchild=10,
-                max_jobs_queued=self.num_threads * 3,
-                write_progress_to_logger=True,
-                print_progress_every=100,
-                total_jobs=len(protein_group_results),
-            )
+        lfq_args = [
+            experiment_to_idx_map,
+            post_err_prob_cutoff,
+            self.min_peptide_ratios_lfq,
+            self.stabilize_large_ratios_lfq,
+            fast_lfq_graph,
+            self.fast_lfq_min_samples,
+            num_silac_channels,
+        ]
 
-        allIntensities = list()
-        for i, pgr in enumerate(protein_group_results):
-            args = [
-                pgr.precursorQuants,
-                experiment_to_idx_map,
-                post_err_prob_cutoff,
-                self.min_peptide_ratios_lfq,
-                self.stabilize_large_ratios_lfq,
-                fast_lfq_graph,
-                self.fast_lfq_min_samples,
-                num_silac_channels,
-            ]
-            if self.num_threads > 1:
-                processingPool.applyAsync(_get_lfq_intensities, args)
-            else:
+        if self.num_threads > 1:
+            allIntensities = _get_lfq_intensities_parallel(
+                protein_group_results, lfq_args, self.num_threads
+            )
+        else:
+            allIntensities = list()
+            for i, pgr in enumerate(protein_group_results):
                 if i % 100 == 0:
                     logger.info(f"Processing protein {i}/{len(protein_group_results)}")
-                allIntensities.append(_get_lfq_intensities(*args))
-
-        if self.num_threads > 1:
-            allIntensities = processingPool.checkPool(printProgressEvery=100)
+                allIntensities.append(
+                    _get_lfq_intensities(pgr.precursorQuants, *lfq_args)
+                )
 
         protein_group_counts = np.zeros(
             len(experiment_to_idx_map) * max(1, num_silac_channels), dtype="int"
@@ -158,11 +152,50 @@ class LFQIntensityColumns(ProteinGroupColumns):
                 logger.info(f"    {experiment}: {num_protein_groups[0]}")
 
 
+_shared_lfq_inputs = None  # inherited by forked workers
+
+
+def _get_lfq_intensities_parallel(
+    protein_group_results: results.ProteinGroupResults,
+    lfq_args: list,
+    num_threads: int,
+) -> list[list[float]]:
+    global _shared_lfq_inputs
+    _shared_lfq_inputs = (protein_group_results, lfq_args)
+    use_fork = multiprocessing.get_start_method() == "fork"
+    processingPool = JobPool(
+        processes=num_threads,
+        maxtasksperchild=10,
+        max_jobs_queued=num_threads * 3,
+        write_progress_to_logger=True,
+        print_progress_every=100,
+        total_jobs=len(protein_group_results),
+        single_threaded_workers=True,
+    )
+    for i, pgr in enumerate(protein_group_results):
+        # pickling the precursors in the main process capped the speedup at ~6x
+        if use_fork:
+            processingPool.applyAsync(_get_lfq_intensities_shared, [i])
+        else:
+            processingPool.applyAsync(
+                _get_lfq_intensities, [pgr.precursorQuants, *lfq_args]
+            )
+    intensities = processingPool.checkPool(printProgressEvery=100)
+    _shared_lfq_inputs = None
+    return intensities
+
+
+def _get_lfq_intensities_shared(protein_group_idx: int) -> list[float]:
+    protein_group_results, lfq_args = _shared_lfq_inputs
+    precursor_list = protein_group_results[protein_group_idx].precursorQuants
+    return _get_lfq_intensities(precursor_list, *lfq_args)
+
+
 def _get_lfq_intensities(
     precursor_list: list[precursor_quant.PrecursorQuant],
     experiment_to_idx_map: dict[str, int],
     post_err_prob_cutoff: float,
-    min_peptide_ratios_lfq: int = 2,
+    min_peptide_ratios_lfq: int = LFQ_MIN_PEPTIDE_RATIOS_DEFAULT,
     stabilize_large_ratios_lfq: bool = False,
     fast_lfq_graph: nx.Graph | None = None,
     fast_lfq_min_samples: int = 10,

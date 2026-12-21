@@ -17,6 +17,9 @@ import argparse
 import logging
 from typing import Dict, List, Tuple
 
+import pandas as pd
+
+from . import columns
 from . import writers
 from . import digest
 from . import digestion_params
@@ -25,6 +28,7 @@ from . import peptide_protein_map
 from .parsers import maxquant
 from .parsers import fragpipe
 from .parsers import parsers
+from .quant import precursor_table
 from .protein_groups import ProteinGroups
 from .scoring_strategy import ProteinScoringStrategy
 from .results import ProteinGroupResults
@@ -165,7 +169,7 @@ def add_quant_arguments(apars) -> None:
 
     apars.add_argument(
         "--lfq_min_peptide_ratios",
-        default=2,
+        default=columns.lfq.LFQ_MIN_PEPTIDE_RATIOS_DEFAULT,
         type=int,
         metavar="M",
         help="""Minimum number of common peptides between two samples
@@ -368,6 +372,84 @@ def main(argv) -> None:
         apply_filename_suffix,
         method_config,
     )
+
+
+def quantify_precursor_table(
+    protein_groups_file: str,
+    fasta_file: str,
+    output_file: str,
+    precursors: pd.DataFrame,
+    intensity_columns: List[str],
+    experiment_column: str = "Experiment",
+    *,
+    gene_level: bool = False,
+    enzyme: str = digestion_params.ENZYME_DEFAULT,
+    min_length: int = digestion_params.MIN_PEPLEN_DEFAULT,
+    cleavages: int = digestion_params.CLEAVAGES_DEFAULT,
+    special_aas: str = digestion_params.SPECIAL_AAS_DEFAULT,
+    lfq_min_peptide_ratios: int = columns.lfq.LFQ_MIN_PEPTIDE_RATIOS_DEFAULT,
+    lfq_stabilize_large_ratios: bool = True,
+    num_threads: int = 1,
+) -> None:
+    """Adds protein annotation, unique peptide count and LFQ intensity columns to
+    a proteinGroups.txt file from an in-memory precursor table.
+
+    Each intensity column of each experiment becomes a separate LFQ experiment
+    named f"{intensity_column} {experiment}", e.g. to apply MaxLFQ across TMT
+    channels of multiple TMT batches. Precursors are not filtered by PEP.
+
+    Args:
+        protein_groups_file: proteinGroups.txt, e.g. from picked_group_fdr.
+        fasta_file: fasta file used to map peptides to proteins.
+        output_file: proteinGroups.txt with quantification columns added.
+        precursors: precursor table with columns "Modified sequence" (MaxQuant
+            format with flanking underscores), "Charge", "Fraction", "PEP",
+            "id", experiment_column and intensity_columns.
+        intensity_columns: columns holding precursor intensities.
+        experiment_column: column holding the experiment (e.g. TMT batch).
+    """
+    parse_id = digest.parse_until_first_space
+    if gene_level:
+        parse_id = protein_annotation.parse_gene_name_func
+
+    params = digestion_params.DigestionParams(
+        enzyme=enzyme,
+        min_length=min_length,
+        cleavages=cleavages,
+        special_aas=special_aas,
+    )
+    peptide_to_protein_map = peptide_protein_map.get_peptide_to_protein_maps(
+        [fasta_file], None, [params], protein_groups_file, parse_id=parse_id
+    )[0]
+
+    protein_group_results = maxquant.parse_mq_protein_groups_file(protein_groups_file)
+    protein_group_results = precursor_table.add_precursor_quants(
+        precursors,
+        intensity_columns,
+        experiment_column,
+        ProteinGroups.from_protein_group_results(protein_group_results),
+        protein_group_results,
+        peptide_to_protein_map,
+    )
+    del peptide_to_protein_map
+
+    protein_annotations = protein_annotation.get_protein_annotations_single(
+        fasta_file, db=params.db, parse_id=parse_id
+    )
+    output_columns: List[columns.ProteinGroupColumns] = [
+        columns.ProteinAnnotationsColumns(protein_annotations),
+        columns.UniquePeptideCountColumns(),
+        columns.LFQIntensityColumns(
+            min_peptide_ratios_lfq=lfq_min_peptide_ratios,
+            stabilize_large_ratios_lfq=lfq_stabilize_large_ratios,
+            num_threads=num_threads,
+        ),
+    ]
+    for c in output_columns:
+        c.append(protein_group_results, post_err_prob_cutoff=1.0)
+
+    protein_group_results.write(output_file)
+    logger.info(f"Protein group results have been written to: {output_file}")
 
 
 def get_experimental_design(args):
