@@ -1,3 +1,7 @@
+v0.10.1
+- Add quantification.quantify_precursor_table to add LFQ intensities to a proteinGroups.txt file from an in-memory precursor table (pandas DataFrame), e.g. to apply MaxLFQ across TMT channels of multiple TMT batches
+- Share the default for the minimum number of peptide ratios in LFQ (2) in columns.lfq.LFQ_MIN_PEPTIDE_RATIOS_DEFAULT
+
 v0.10.0
 - Replace the PyQt GUI by a Tauri GUI (gui/gui.json, built with matthewthe/tauri-cli-gui), released as a Windows installer instead of a zip. The GUI runs the pipeline through its new command line interface, python -m picked_group_fdr.pipeline.pipeline, which now fails with a nonzero exit code instead of only logging errors
 - Apply the mokapot numpy.float_ patch in the GUI pipeline too
